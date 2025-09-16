@@ -35,62 +35,282 @@ function fillForm() {
   chrome.storage.sync.get('formValues', (data) => {
     const formValues = data.formValues || {};
     console.log('[Chrome Form Fill] Retrieved form values from storage:', formValues);
+    console.log('[Chrome Form Fill] Available labels in storage:', Object.keys(formValues));
     
-    const textInputs = document.querySelectorAll('input[type="text"], input[type="email"], textarea');
+    const textInputs = document.querySelectorAll('input[type="text"], input[type="email"], input[type="date"], input[data-initial-value], textarea');
     console.log('[Chrome Form Fill] Found text inputs:', textInputs.length);
     textInputs.forEach(input => {
-      const label = findLabelForInput(input);
-      console.log(`[Chrome Form Fill] Text input label: "${label}"`);
-      if (label && formValues[label]) {
-        console.log(`[Chrome Form Fill] Filling text input "${label}" with "${formValues[label]}"`);
-        input.value = formValues[label];
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.dispatchEvent(new Event('change', { bubbles: true }));
+      const { label, container, fieldInput } = findLabelAndContainerForInput(input);
+      const valueToFill = formValues[label];
+      console.log(`[Chrome Form Fill] Evaluating text input: label="${label}"`);
+      console.log('[Chrome Form Fill] Root container element:', container);
+      console.log('[Chrome Form Fill] Matched field input element:', fieldInput);
+      console.log('[Chrome Form Fill] Value to fill:', valueToFill);
+      console.log('[Chrome Form Fill] Exact match check:', `"${label}" in formValues:`, label in formValues);
+      console.log('[Chrome Form Fill] Fuzzy match check - looking for similar labels...');
+      Object.keys(formValues).forEach(storedLabel => {
+        if (storedLabel.toLowerCase().includes(label.toLowerCase()) || label.toLowerCase().includes(storedLabel.toLowerCase())) {
+          console.log(`[Chrome Form Fill] -> Potential match: stored="${storedLabel}" vs found="${label}"`);
+        }
+      });
+
+      if (valueToFill && fieldInput) {
+        if (fieldInput.type === 'date') {
+          // Convert MM/DD/YYYY to YYYY-MM-DD for HTML date inputs
+          let dateValue = valueToFill;
+          if (valueToFill.match(/^\d{2}\/\d{2}\/\d{4}$/)) {
+            const [month, day, year] = valueToFill.split('/');
+            console.log(`[Chrome Form Fill] -> Parsed: month="${month}", day="${day}", year="${year}"`);
+            // YYYY-MM-DD format: year-month-day
+            dateValue = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+            console.log(`[Chrome Form Fill] -> Converting date from MM/DD/YYYY "${valueToFill}" to YYYY-MM-DD "${dateValue}"`);
+          }
+          console.log(`[Chrome Form Fill] -> Filling date field with: "${dateValue}"`);
+          fieldInput.value = dateValue;
+        } else {
+          console.log(`[Chrome Form Fill] -> Filling with text: "${valueToFill}"`);
+          fieldInput.value = valueToFill;
+        }
+        fieldInput.dispatchEvent(new Event('input', { bubbles: true }));
+        fieldInput.dispatchEvent(new Event('change', { bubbles: true }));
+      } else {
+        console.log(`[Chrome Form Fill] -> No value found for "${label}"`);
       }
     });
     
     const radioButtons = document.querySelectorAll('input[type="radio"]');
     console.log('[Chrome Form Fill] Found radio buttons:', radioButtons.length);
     radioButtons.forEach(radio => {
-      const label = findLabelForInput(radio);
-      console.log(`[Chrome Form Fill] Radio button label: "${label}", value: "${radio.value}"`);
-      if (label && formValues[label] && radio.value === formValues[label]) {
-        console.log(`[Chrome Form Fill] Selecting radio button "${label}" with value "${radio.value}"`);
-        radio.checked = true;
-        radio.dispatchEvent(new Event('change', { bubbles: true }));
+      const { label, container, fieldInput } = findLabelAndContainerForInput(radio);
+      console.log(`[Chrome Form Fill] Evaluating radio: label="${label}", value="${radio.value}"`);
+      console.log('[Chrome Form Fill] Root container element:', container);
+      console.log('[Chrome Form Fill] Matched field input element:', fieldInput);
+
+      if (label && formValues[label] && fieldInput && fieldInput.value === formValues[label]) {
+        console.log(`[Chrome Form Fill] -> Selecting radio "${label}" with value "${fieldInput.value}"`);
+        fieldInput.checked = true;
+        fieldInput.dispatchEvent(new Event('change', { bubbles: true }));
+      } else {
+        console.log(`[Chrome Form Fill] -> Skipping radio for "${label}"`);
       }
     });
     
     const checkboxes = document.querySelectorAll('input[type="checkbox"]');
     console.log('[Chrome Form Fill] Found checkboxes:', checkboxes.length);
     checkboxes.forEach(checkbox => {
-      const label = findLabelForInput(checkbox);
-      console.log(`[Chrome Form Fill] Checkbox label: "${label}"`);
-      if (label && formValues[label]) {
+      const { label, container, fieldInput } = findLabelAndContainerForInput(checkbox);
+      console.log(`[Chrome Form Fill] Evaluating checkbox: label="${label}"`);
+      console.log('[Chrome Form Fill] Root container element:', container);
+      console.log('[Chrome Form Fill] Matched field input element:', fieldInput);
+
+      if (label && formValues[label] && fieldInput) {
         const shouldCheck = formValues[label] === true || formValues[label] === 'true';
-        console.log(`[Chrome Form Fill] Setting checkbox "${label}" to ${shouldCheck}`);
-        checkbox.checked = shouldCheck;
-        checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+        console.log(`[Chrome Form Fill] -> Setting checkbox "${label}" to ${shouldCheck}`);
+        fieldInput.checked = shouldCheck;
+        fieldInput.dispatchEvent(new Event('change', { bubbles: true }));
+      } else {
+        console.log(`[Chrome Form Fill] -> No value found for "${label}"`);
       }
     });
     
     const selects = document.querySelectorAll('select');
     console.log('[Chrome Form Fill] Found select elements:', selects.length);
     selects.forEach(select => {
-      const label = findLabelForInput(select);
-      console.log(`[Chrome Form Fill] Select label: "${label}"`);
-      if (label && formValues[label]) {
-        console.log(`[Chrome Form Fill] Setting select "${label}" to "${formValues[label]}"`);
-        select.value = formValues[label];
-        select.dispatchEvent(new Event('change', { bubbles: true }));
+      const { label, container, fieldInput } = findLabelAndContainerForInput(select);
+      console.log(`[Chrome Form Fill] Evaluating select: label="${label}"`);
+      console.log('[Chrome Form Fill] Root container element:', container);
+      console.log('[Chrome Form Fill] Matched field input element:', fieldInput);
+
+      if (label && formValues[label] && fieldInput) {
+        console.log(`[Chrome Form Fill] -> Setting select "${label}" to "${formValues[label]}"`);
+        fieldInput.value = formValues[label];
+        fieldInput.dispatchEvent(new Event('change', { bubbles: true }));
+      } else {
+        console.log(`[Chrome Form Fill] -> No value found for "${label}"`);
       }
     });
+
+    // Handle Google Forms dropdown/span selects
+    const dropdowns = document.querySelectorAll('[role="listbox"], [role="combobox"], .quantumWizMenuPaperselectDropDown, span[data-value]');
+    console.log('[Chrome Form Fill] Found dropdown elements:', dropdowns.length);
+    dropdowns.forEach(dropdown => {
+      const { label, container, fieldInput } = findLabelAndContainerForInput(dropdown);
+      const valueToFill = formValues[label];
+      console.log(`[Chrome Form Fill] Evaluating dropdown: label="${label}"`);
+      console.log('[Chrome Form Fill] Dropdown container element:', container);
+      console.log('[Chrome Form Fill] Dropdown element:', dropdown);
+      console.log('[Chrome Form Fill] Value to fill:', valueToFill);
+
+      if (valueToFill && dropdown) {
+        console.log(`[Chrome Form Fill] -> Attempting to select dropdown option: "${valueToFill}"`);
+
+        // First, try to open the dropdown
+        console.log(`[Chrome Form Fill] -> Opening dropdown first`);
+        dropdown.click();
+
+        setTimeout(() => {
+          console.log(`[Chrome Form Fill] -> Looking for option with value: "${valueToFill}"`);
+
+          // Try multiple ways to find the option
+          let option = null;
+
+          // Method 1: Look for data-value attribute
+          option = document.querySelector(`[data-value="${valueToFill}"]`);
+          if (option) console.log(`[Chrome Form Fill] -> Found option by data-value:`, option);
+
+          // Method 2: Look for role="option" with matching text
+          if (!option) {
+            const options = document.querySelectorAll('[role="option"]');
+            console.log(`[Chrome Form Fill] -> Found ${options.length} role="option" elements`);
+            option = Array.from(options).find(el => {
+              const text = el.textContent?.trim();
+              console.log(`[Chrome Form Fill] -> Checking option text: "${text}"`);
+              return text === valueToFill;
+            });
+            if (option) console.log(`[Chrome Form Fill] -> Found option by role="option" text match:`, option);
+          }
+
+          // Method 3: Look for any span/div with matching text in dropdown area
+          if (!option) {
+            const allElements = document.querySelectorAll('span, div');
+            console.log(`[Chrome Form Fill] -> Searching through ${allElements.length} span/div elements`);
+            option = Array.from(allElements).find(el => {
+              const text = el.textContent?.trim();
+              const isVisible = el.offsetParent !== null;
+              const matchesText = text === valueToFill;
+              if (matchesText) {
+                console.log(`[Chrome Form Fill] -> Found potential match: "${text}", visible: ${isVisible}`, el);
+              }
+              return matchesText && isVisible;
+            });
+            if (option) console.log(`[Chrome Form Fill] -> Found option by text search:`, option);
+          }
+
+          if (option) {
+            console.log(`[Chrome Form Fill] -> Clicking option:`, option);
+
+            // Clear any existing selections first
+            const allOptions = document.querySelectorAll('[role="option"]');
+            allOptions.forEach(opt => opt.setAttribute('aria-selected', 'false'));
+
+            // Set the target option as selected
+            option.setAttribute('aria-selected', 'true');
+            console.log(`[Chrome Form Fill] -> Set aria-selected=true on target option`);
+
+            // Trigger the selection with multiple event approaches
+            setTimeout(() => {
+              // Focus the option first
+              option.focus();
+
+              // Simulate mouse events on the option
+              const mouseEvents = ['mousedown', 'mouseup', 'click'];
+              mouseEvents.forEach(eventType => {
+                const event = new MouseEvent(eventType, {
+                  bubbles: true,
+                  cancelable: true,
+                  view: window
+                });
+                option.dispatchEvent(event);
+              });
+
+              console.log(`[Chrome Form Fill] -> Dispatched mouse events to option`);
+
+              // Wait a bit longer before closing
+              setTimeout(() => {
+                // Remove focus from the option and dropdown
+                option.blur();
+                dropdown.blur();
+
+                // Click outside the dropdown to close it
+                document.body.click();
+                console.log(`[Chrome Form Fill] -> Clicked outside to close dropdown`);
+
+                // Press Escape key as additional close mechanism
+                document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+                console.log(`[Chrome Form Fill] -> Sent Escape key to close dropdown`);
+
+                // Verify selection after a longer delay
+                setTimeout(() => {
+                  // Look for the selected value in multiple ways
+                  const selectedOption = dropdown.querySelector('[aria-selected="true"]');
+                  const dropdownText = dropdown.textContent?.trim();
+
+                  console.log(`[Chrome Form Fill] -> Dropdown text content:`, dropdownText);
+                  console.log(`[Chrome Form Fill] -> Selected option:`, selectedOption?.textContent?.trim());
+
+                  if (selectedOption && selectedOption.textContent?.trim() === valueToFill) {
+                    console.log(`[Chrome Form Fill] -> SUCCESS: "${valueToFill}" is selected`);
+                  } else if (dropdownText && dropdownText.includes(valueToFill)) {
+                    console.log(`[Chrome Form Fill] -> SUCCESS: Dropdown shows "${valueToFill}"`);
+                  } else {
+                    console.log(`[Chrome Form Fill] -> FAILED: Selection did not stick, trying keyboard approach`);
+
+                    // Last resort: keyboard navigation
+                    dropdown.focus();
+                    dropdown.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+
+                    // Find option index and navigate to it
+                    const optionIndex = Array.from(allOptions).indexOf(option);
+                    for (let i = 0; i < optionIndex; i++) {
+                      dropdown.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+                    }
+                    dropdown.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+                    console.log(`[Chrome Form Fill] -> Tried keyboard navigation to option ${optionIndex}`);
+                  }
+                }, 300);
+              }, 200);
+            }, 100);
+          } else {
+            console.log(`[Chrome Form Fill] -> Could not find dropdown option with value "${valueToFill}"`);
+            console.log(`[Chrome Form Fill] -> Available options in dropdown:`);
+            document.querySelectorAll('[role="option"]').forEach((opt, i) => {
+              console.log(`[Chrome Form Fill] -> Option ${i}: "${opt.textContent?.trim()}"`);
+            });
+          }
+        }, 300);
+      } else {
+        console.log(`[Chrome Form Fill] -> No value found for dropdown "${label}"`);
+      }
+    });
+
+    // Handle Google Forms date inputs (they use custom components)
+    const dateInputs = document.querySelectorAll('input[aria-label*="date" i], input[aria-label*="Date" i], input[placeholder*="date" i], input[placeholder*="Date" i]');
+    console.log('[Chrome Form Fill] Found potential date inputs:', dateInputs.length);
+    dateInputs.forEach(input => {
+      const { label, container, fieldInput } = findLabelAndContainerForInput(input);
+      const valueToFill = formValues[label];
+      console.log(`[Chrome Form Fill] Evaluating date input: label="${label}"`);
+      console.log('[Chrome Form Fill] Date input element:', fieldInput);
+      console.log('[Chrome Form Fill] Value to fill:', valueToFill);
+
+      if (valueToFill && fieldInput) {
+        console.log(`[Chrome Form Fill] -> Filling date field with: "${valueToFill}"`);
+        fieldInput.value = valueToFill;
+        fieldInput.dispatchEvent(new Event('input', { bubbles: true }));
+        fieldInput.dispatchEvent(new Event('change', { bubbles: true }));
+        fieldInput.dispatchEvent(new Event('blur', { bubbles: true }));
+      } else {
+        console.log(`[Chrome Form Fill] -> No value found for date field "${label}"`);
+      }
+    });
+
     console.log('[Chrome Form Fill] Form fill process completed');
   });
 }
 
-function findLabelForInput(input) {
-  console.log('[Chrome Form Fill] Finding label for input:', input.type, input.name);
+function cleanLabel(label) {
+  return label
+    .replace(/Your answer/gi, '')
+    .replace(/Date$/i, '') // Remove "Date" at the end (common in Google Forms date fields)
+    .replace(/Choose.*$/, '') // Remove "Choose" and everything after it (dropdown options)
+    .replace(/\s*\*\s*$/, '') // Remove asterisk at end (required field indicator)
+    .replace(/\s+/g, ' ') // Normalize whitespace
+    .trim();
+}
+
+function findLabelAndContainerForInput(input) {
+  console.log('[Chrome Form Fill] Finding label/container for input:', input.type, input.name);
+
   let element = input;
   while (element && element !== document.body) {
     const questionDiv = element.closest('[data-params*="question"]') || 
@@ -104,8 +324,12 @@ function findLabelForInput(input) {
                           questionDiv.textContent?.trim().split('\n')[0];
       
       if (questionText && questionText.length > 0 && questionText.length < 200) {
-        console.log('[Chrome Form Fill] Found label via question div:', questionText.trim());
-        return questionText.trim();
+        const fieldInput = questionDiv.querySelector('input, textarea, select');
+        const cleanedLabel = cleanLabel(questionText.trim());
+        console.log('[Chrome Form Fill] Found label via question div (raw):', questionText.trim());
+        console.log('[Chrome Form Fill] Found label via question div (cleaned):', cleanedLabel);
+        console.log('[Chrome Form Fill] Found field input inside container:', fieldInput);
+        return { label: cleanedLabel, container: questionDiv, fieldInput };
       }
     }
     element = element.parentElement;
@@ -113,20 +337,24 @@ function findLabelForInput(input) {
   
   if (input.getAttribute('aria-label')) {
     const ariaLabel = input.getAttribute('aria-label');
-    console.log('[Chrome Form Fill] Found label via aria-label:', ariaLabel);
-    return ariaLabel;
+    const cleanedLabel = cleanLabel(ariaLabel);
+    console.log('[Chrome Form Fill] Found label via aria-label (raw):', ariaLabel);
+    console.log('[Chrome Form Fill] Found label via aria-label (cleaned):', cleanedLabel);
+    return { label: cleanedLabel, container: input.parentElement, fieldInput: input };
   }
 
   const associatedLabel = document.querySelector(`label[for="${input.id}"]`);
   if (associatedLabel) {
     const labelText = associatedLabel.textContent.trim();
-    console.log('[Chrome Form Fill] Found label via associated label:', labelText);
-    return labelText;
+    const cleanedLabel = cleanLabel(labelText);
+    console.log('[Chrome Form Fill] Found label via associated label (raw):', labelText);
+    console.log('[Chrome Form Fill] Found label via associated label (cleaned):', cleanedLabel);
+    return { label: cleanedLabel, container: associatedLabel.parentElement, fieldInput: input };
   }
 
   const fallbackLabel = input.name || input.placeholder || 'Unknown Field';
   console.log('[Chrome Form Fill] Using fallback label:', fallbackLabel);
-  return fallbackLabel;
+  return { label: fallbackLabel, container: input.parentElement, fieldInput: input };
 }
 
 function waitForFormToLoad() {

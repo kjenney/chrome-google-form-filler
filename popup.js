@@ -80,7 +80,6 @@ document.addEventListener('DOMContentLoaded', function() {
           const importedData = JSON.parse(e.target.result);
           chrome.storage.sync.set({formValues: importedData}, function() {
             loadFields();
-            alert('Settings imported successfully!');
           });
         } catch (error) {
           alert('Error importing settings: Invalid JSON file');
