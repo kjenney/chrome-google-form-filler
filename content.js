@@ -217,17 +217,35 @@ function fillForm() {
 
               // Wait a bit longer before closing
               setTimeout(() => {
-                // Remove focus from the option and dropdown
+                // Force remove focus and clear selection state
+                if (document.activeElement) {
+                  document.activeElement.blur();
+                }
                 option.blur();
                 dropdown.blur();
 
-                // Click outside the dropdown to close it
-                document.body.click();
-                console.log(`[Chrome Form Fill] -> Clicked outside to close dropdown`);
+                // Set aria-expanded to false to close dropdown
+                dropdown.setAttribute('aria-expanded', 'false');
+                console.log(`[Chrome Form Fill] -> Set aria-expanded=false`);
 
-                // Press Escape key as additional close mechanism
-                document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-                console.log(`[Chrome Form Fill] -> Sent Escape key to close dropdown`);
+                // Click on a neutral area to remove focus completely
+                const formArea = dropdown.closest('form') || document.body;
+                formArea.click();
+                console.log(`[Chrome Form Fill] -> Clicked form area to close dropdown`);
+
+                // Multiple escape attempts
+                [dropdown, document, window].forEach(target => {
+                  target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+                  target.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true, cancelable: true }));
+                });
+                console.log(`[Chrome Form Fill] -> Sent multiple Escape events`);
+
+                // Force focus to a different element
+                const nextElement = dropdown.nextElementSibling || dropdown.parentElement;
+                if (nextElement) {
+                  nextElement.focus();
+                  setTimeout(() => nextElement.blur(), 50);
+                }
 
                 // Verify selection after a longer delay
                 setTimeout(() => {
@@ -237,6 +255,20 @@ function fillForm() {
 
                   console.log(`[Chrome Form Fill] -> Dropdown text content:`, dropdownText);
                   console.log(`[Chrome Form Fill] -> Selected option:`, selectedOption?.textContent?.trim());
+
+                  // Trigger Google Forms validation events
+                  const container = dropdown.closest('[role="listitem"]');
+                  if (container) {
+                    container.dispatchEvent(new Event('input', { bubbles: true }));
+                    container.dispatchEvent(new Event('change', { bubbles: true }));
+                    container.dispatchEvent(new Event('blur', { bubbles: true }));
+                    console.log(`[Chrome Form Fill] -> Triggered validation events on container`);
+                  }
+
+                  // Also trigger on the dropdown itself
+                  dropdown.dispatchEvent(new Event('input', { bubbles: true }));
+                  dropdown.dispatchEvent(new Event('change', { bubbles: true }));
+                  dropdown.dispatchEvent(new Event('blur', { bubbles: true }));
 
                   if (selectedOption && selectedOption.textContent?.trim() === valueToFill) {
                     console.log(`[Chrome Form Fill] -> SUCCESS: "${valueToFill}" is selected`);
@@ -303,6 +335,7 @@ function cleanLabel(label) {
     .replace(/Your answer/gi, '')
     .replace(/Date$/i, '') // Remove "Date" at the end (common in Google Forms date fields)
     .replace(/Choose.*$/, '') // Remove "Choose" and everything after it (dropdown options)
+    .replace(/Required question/gi, '') // Remove "Required question" text
     .replace(/\s*\*\s*$/, '') // Remove asterisk at end (required field indicator)
     .replace(/\s+/g, ' ') // Normalize whitespace
     .trim();
@@ -318,9 +351,19 @@ function findLabelAndContainerForInput(input) {
                        element.closest('[role="listitem"]');
     
     if (questionDiv) {
-      const questionText = questionDiv.querySelector('[aria-label]')?.getAttribute('aria-label') ||
-                          questionDiv.querySelector('.freebirdFormviewerViewItemsItemItemTitle')?.textContent ||
+      // Try multiple ways to find the actual question text, avoiding "Required question"
+      const questionText = questionDiv.querySelector('.freebirdFormviewerViewItemsItemItemTitle')?.textContent ||
+                          questionDiv.querySelector('[aria-labelledby]')?.getAttribute('aria-labelledby') ||
+                          questionDiv.querySelector('.exportLabel')?.textContent ||
+                          questionDiv.querySelector('[aria-label]')?.getAttribute('aria-label') ||
                           questionDiv.querySelector('[data-value]')?.getAttribute('data-value') ||
+                          Array.from(questionDiv.querySelectorAll('*')).find(el =>
+                            el.textContent &&
+                            !el.textContent.includes('Required question') &&
+                            !el.textContent.includes('Choose') &&
+                            el.textContent.trim().length > 0 &&
+                            el.textContent.trim().length < 100
+                          )?.textContent ||
                           questionDiv.textContent?.trim().split('\n')[0];
       
       if (questionText && questionText.length > 0 && questionText.length < 200) {
