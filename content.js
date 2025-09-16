@@ -187,111 +187,125 @@ function fillForm() {
           }
 
           if (option) {
-            console.log(`[Chrome Form Fill] -> Clicking option:`, option);
+            console.log(`[Chrome Form Fill] -> Found option, trying Google Forms jsaction approach:`, option);
 
-            // Clear any existing selections first
-            const allOptions = document.querySelectorAll('[role="option"]');
-            allOptions.forEach(opt => opt.setAttribute('aria-selected', 'false'));
-
-            // Set the target option as selected
-            option.setAttribute('aria-selected', 'true');
-            console.log(`[Chrome Form Fill] -> Set aria-selected=true on target option`);
-
-            // Trigger the selection with multiple event approaches
+            // Method: Try to work with Google Forms' jsaction system
             setTimeout(() => {
-              // Focus the option first
-              option.focus();
+              const currentOption = document.querySelector(`[data-value="${valueToFill}"]`);
 
-              // Simulate mouse events on the option
-              const mouseEvents = ['mousedown', 'mouseup', 'click'];
-              mouseEvents.forEach(eventType => {
-                const event = new MouseEvent(eventType, {
-                  bubbles: true,
-                  cancelable: true,
-                  view: window
+              if (currentOption) {
+                console.log(`[Chrome Form Fill] -> Working with current option:`, currentOption);
+
+                // Try to trigger Google Forms' internal selection by manipulating the form state directly
+                // This mimics what Google Forms does internally when an option is selected
+
+                // Step 1: Set the option as selected in the DOM
+                document.querySelectorAll('[role="option"]').forEach(opt => {
+                  opt.setAttribute('aria-selected', 'false');
                 });
-                option.dispatchEvent(event);
-              });
+                currentOption.setAttribute('aria-selected', 'true');
 
-              console.log(`[Chrome Form Fill] -> Dispatched mouse events to option`);
-
-              // Wait a bit longer before closing
-              setTimeout(() => {
-                // Force remove focus and clear selection state
-                if (document.activeElement) {
-                  document.activeElement.blur();
+                // Step 2: Update the dropdown display to show the selected value
+                const dropdownDisplay = dropdown.querySelector('.vRMGwf') || dropdown;
+                if (dropdownDisplay) {
+                  dropdownDisplay.textContent = valueToFill;
+                  console.log(`[Chrome Form Fill] -> Updated dropdown display text`);
                 }
-                option.blur();
-                dropdown.blur();
 
-                // Set aria-expanded to false to close dropdown
+                // Step 3: Set the dropdown as collapsed
                 dropdown.setAttribute('aria-expanded', 'false');
-                console.log(`[Chrome Form Fill] -> Set aria-expanded=false`);
 
-                // Click on a neutral area to remove focus completely
-                const formArea = dropdown.closest('form') || document.body;
-                formArea.click();
-                console.log(`[Chrome Form Fill] -> Clicked form area to close dropdown`);
+                // Step 4: Try to find and set the underlying form input value
+                const container = dropdown.closest('[role="listitem"]');
+                const hiddenInput = container?.querySelector('input[type="hidden"]') ||
+                                  container?.querySelector('input') ||
+                                  container?.querySelector('[name]');
 
-                // Multiple escape attempts
-                [dropdown, document, window].forEach(target => {
-                  target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-                  target.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true, cancelable: true }));
-                });
-                console.log(`[Chrome Form Fill] -> Sent multiple Escape events`);
-
-                // Force focus to a different element
-                const nextElement = dropdown.nextElementSibling || dropdown.parentElement;
-                if (nextElement) {
-                  nextElement.focus();
-                  setTimeout(() => nextElement.blur(), 50);
+                if (hiddenInput) {
+                  hiddenInput.value = valueToFill;
+                  console.log(`[Chrome Form Fill] -> Set hidden input value:`, hiddenInput);
                 }
 
-                // Verify selection after a longer delay
+                // Step 5: Trigger change events on the container and all relevant elements
+                const elementsToTrigger = [currentOption, dropdown, container, hiddenInput].filter(el => el);
+
+                elementsToTrigger.forEach(element => {
+                  ['input', 'change', 'blur', 'focusout'].forEach(eventType => {
+                    element.dispatchEvent(new Event(eventType, { bubbles: true }));
+                  });
+                });
+
+                console.log(`[Chrome Form Fill] -> Triggered events on ${elementsToTrigger.length} elements`);
+
+                // Step 6: Click outside to ensure the dropdown closes
                 setTimeout(() => {
-                  // Look for the selected value in multiple ways
-                  const selectedOption = dropdown.querySelector('[aria-selected="true"]');
-                  const dropdownText = dropdown.textContent?.trim();
+                  document.body.click();
 
-                  console.log(`[Chrome Form Fill] -> Dropdown text content:`, dropdownText);
-                  console.log(`[Chrome Form Fill] -> Selected option:`, selectedOption?.textContent?.trim());
+                  // Final verification
+                  setTimeout(() => {
+                    const verified = dropdown.querySelector('[aria-selected="true"]');
+                    const expanded = dropdown.getAttribute('aria-expanded') === 'true';
+                    const displayText = dropdown.textContent?.includes(valueToFill);
 
-                  // Trigger Google Forms validation events
-                  const container = dropdown.closest('[role="listitem"]');
-                  if (container) {
-                    container.dispatchEvent(new Event('input', { bubbles: true }));
-                    container.dispatchEvent(new Event('change', { bubbles: true }));
-                    container.dispatchEvent(new Event('blur', { bubbles: true }));
-                    console.log(`[Chrome Form Fill] -> Triggered validation events on container`);
-                  }
+                    console.log(`[Chrome Form Fill] -> Final state:`);
+                    console.log(`[Chrome Form Fill] -> Selected option: ${verified?.textContent?.trim()}`);
+                    console.log(`[Chrome Form Fill] -> Dropdown expanded: ${expanded}`);
+                    console.log(`[Chrome Form Fill] -> Display shows value: ${displayText}`);
 
-                  // Also trigger on the dropdown itself
-                  dropdown.dispatchEvent(new Event('input', { bubbles: true }));
-                  dropdown.dispatchEvent(new Event('change', { bubbles: true }));
-                  dropdown.dispatchEvent(new Event('blur', { bubbles: true }));
+                    if (verified?.textContent?.trim() === valueToFill && !expanded) {
+                      console.log(`[Chrome Form Fill] -> SUCCESS: Manual selection appears complete`);
 
-                  if (selectedOption && selectedOption.textContent?.trim() === valueToFill) {
-                    console.log(`[Chrome Form Fill] -> SUCCESS: "${valueToFill}" is selected`);
-                  } else if (dropdownText && dropdownText.includes(valueToFill)) {
-                    console.log(`[Chrome Form Fill] -> SUCCESS: Dropdown shows "${valueToFill}"`);
-                  } else {
-                    console.log(`[Chrome Form Fill] -> FAILED: Selection did not stick, trying keyboard approach`);
+                      // Additional step: Try to trigger Google Forms' internal validation
+                      console.log(`[Chrome Form Fill] -> Attempting to trigger form validation`);
 
-                    // Last resort: keyboard navigation
-                    dropdown.focus();
-                    dropdown.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+                      // Look for validation elements and clear errors
+                      const errorElements = container?.querySelectorAll('[role="alert"], .freebirdFormviewerViewItemsItemErrorMessage');
+                      if (errorElements) {
+                        errorElements.forEach(error => {
+                          error.style.display = 'none';
+                          error.textContent = '';
+                        });
+                        console.log(`[Chrome Form Fill] -> Cleared ${errorElements.length} error elements`);
+                      }
 
-                    // Find option index and navigate to it
-                    const optionIndex = Array.from(allOptions).indexOf(option);
-                    for (let i = 0; i < optionIndex; i++) {
-                      dropdown.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+                      // Try to find and trigger Google Forms' validation function
+                      const form = dropdown.closest('form') || document.querySelector('form');
+                      if (form) {
+                        // Dispatch a form validation event
+                        form.dispatchEvent(new Event('checkValidity', { bubbles: true }));
+                        form.dispatchEvent(new Event('validate', { bubbles: true }));
+                        console.log(`[Chrome Form Fill] -> Triggered form validation events`);
+                      }
+
+                      // Try to update Google Forms' internal state by triggering more specific events
+                      const dataParams = container?.getAttribute('data-params');
+                      if (dataParams) {
+                        console.log(`[Chrome Form Fill] -> Found data-params: ${dataParams}`);
+
+                        // Trigger a custom event that might clear the validation error
+                        container.dispatchEvent(new CustomEvent('gform-value-changed', {
+                          bubbles: true,
+                          detail: { value: valueToFill }
+                        }));
+                      }
+
+                      // Final attempt: Try to simulate tab navigation away from the field
+                      setTimeout(() => {
+                        dropdown.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+                        container.dispatchEvent(new Event('focusout', { bubbles: true }));
+                        console.log(`[Chrome Form Fill] -> Simulated tab navigation to trigger validation`);
+                      }, 100);
+
+                    } else {
+                      console.log(`[Chrome Form Fill] -> Manual approach may not have worked fully`);
                     }
-                    dropdown.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-                    console.log(`[Chrome Form Fill] -> Tried keyboard navigation to option ${optionIndex}`);
-                  }
-                }, 300);
-              }, 200);
-            }, 100);
+                  }, 200);
+                }, 100);
+
+              } else {
+                console.log(`[Chrome Form Fill] -> Could not find current option`);
+              }
+            }, 400);
           } else {
             console.log(`[Chrome Form Fill] -> Could not find dropdown option with value "${valueToFill}"`);
             console.log(`[Chrome Form Fill] -> Available options in dropdown:`);
@@ -351,17 +365,23 @@ function findLabelAndContainerForInput(input) {
                        element.closest('[role="listitem"]');
     
     if (questionDiv) {
-      // Try multiple ways to find the actual question text, avoiding "Required question"
-      let questionText = questionDiv.querySelector('.freebirdFormviewerViewItemsItemItemTitle')?.textContent ||
-                        questionDiv.querySelector('.exportLabel')?.textContent ||
-                        questionDiv.querySelector('[aria-label]')?.getAttribute('aria-label');
+      // Try multiple ways to find the actual question text, prioritizing real content
+      let questionText = null;
 
-      // If we found aria-labelledby, resolve the IDs to actual text
+      // Method 1: Look for the question title element
+      questionText = questionDiv.querySelector('.freebirdFormviewerViewItemsItemItemTitle')?.textContent ||
+                    questionDiv.querySelector('.exportLabel')?.textContent;
+
+      // Method 2: If we have aria-labelledby, resolve the IDs to actual text
       if (!questionText) {
         const ariaLabelledBy = questionDiv.querySelector('[aria-labelledby]')?.getAttribute('aria-labelledby');
         if (ariaLabelledBy) {
           const labelIds = ariaLabelledBy.split(' ');
-          const labelTexts = labelIds.map(id => document.getElementById(id)?.textContent).filter(text => text);
+          const labelTexts = labelIds.map(id => {
+            const element = document.getElementById(id);
+            return element?.textContent?.trim();
+          }).filter(text => text && text !== 'Required question' && !text.includes('Choose'));
+
           if (labelTexts.length > 0) {
             questionText = labelTexts.join(' ');
             console.log(`[Chrome Form Fill] -> Resolved aria-labelledby "${ariaLabelledBy}" to text: "${questionText}"`);
@@ -369,20 +389,45 @@ function findLabelAndContainerForInput(input) {
         }
       }
 
-      // If still no text, try finding elements with meaningful content
+      // Method 3: Look for any element with meaningful text content
       if (!questionText) {
-        questionText = Array.from(questionDiv.querySelectorAll('*')).find(el =>
-          el.textContent &&
-          !el.textContent.includes('Required question') &&
-          !el.textContent.includes('Choose') &&
-          el.textContent.trim().length > 0 &&
-          el.textContent.trim().length < 100
-        )?.textContent;
+        const meaningfulElement = Array.from(questionDiv.querySelectorAll('*')).find(el => {
+          const text = el.textContent?.trim();
+          return text &&
+                 text !== 'Required question' &&
+                 !text.includes('Choose') &&
+                 !text.includes('*') &&
+                 text.length > 2 &&
+                 text.length < 100 &&
+                 el.children.length === 0; // Prefer leaf nodes
+        });
+        if (meaningfulElement) {
+          questionText = meaningfulElement.textContent;
+          console.log(`[Chrome Form Fill] -> Found meaningful text: "${questionText}"`);
+        }
       }
 
-      // Last resort: use the whole div text
+      // Method 4: Try aria-label attribute
       if (!questionText) {
-        questionText = questionDiv.textContent?.trim().split('\n')[0];
+        questionText = questionDiv.querySelector('[aria-label]')?.getAttribute('aria-label');
+      }
+
+      // Method 5: Last resort - parse the full text content
+      if (!questionText) {
+        const fullText = questionDiv.textContent?.trim();
+        if (fullText) {
+          // Try to extract the first meaningful line that's not "Required question"
+          const lines = fullText.split('\n').map(line => line.trim()).filter(line =>
+            line &&
+            line !== 'Required question' &&
+            !line.includes('Choose') &&
+            line.length > 2
+          );
+          if (lines.length > 0) {
+            questionText = lines[0];
+            console.log(`[Chrome Form Fill] -> Extracted from full text: "${questionText}"`);
+          }
+        }
       }
       
       if (questionText && questionText.length > 0 && questionText.length < 200) {
