@@ -352,19 +352,38 @@ function findLabelAndContainerForInput(input) {
     
     if (questionDiv) {
       // Try multiple ways to find the actual question text, avoiding "Required question"
-      const questionText = questionDiv.querySelector('.freebirdFormviewerViewItemsItemItemTitle')?.textContent ||
-                          questionDiv.querySelector('[aria-labelledby]')?.getAttribute('aria-labelledby') ||
-                          questionDiv.querySelector('.exportLabel')?.textContent ||
-                          questionDiv.querySelector('[aria-label]')?.getAttribute('aria-label') ||
-                          questionDiv.querySelector('[data-value]')?.getAttribute('data-value') ||
-                          Array.from(questionDiv.querySelectorAll('*')).find(el =>
-                            el.textContent &&
-                            !el.textContent.includes('Required question') &&
-                            !el.textContent.includes('Choose') &&
-                            el.textContent.trim().length > 0 &&
-                            el.textContent.trim().length < 100
-                          )?.textContent ||
-                          questionDiv.textContent?.trim().split('\n')[0];
+      let questionText = questionDiv.querySelector('.freebirdFormviewerViewItemsItemItemTitle')?.textContent ||
+                        questionDiv.querySelector('.exportLabel')?.textContent ||
+                        questionDiv.querySelector('[aria-label]')?.getAttribute('aria-label');
+
+      // If we found aria-labelledby, resolve the IDs to actual text
+      if (!questionText) {
+        const ariaLabelledBy = questionDiv.querySelector('[aria-labelledby]')?.getAttribute('aria-labelledby');
+        if (ariaLabelledBy) {
+          const labelIds = ariaLabelledBy.split(' ');
+          const labelTexts = labelIds.map(id => document.getElementById(id)?.textContent).filter(text => text);
+          if (labelTexts.length > 0) {
+            questionText = labelTexts.join(' ');
+            console.log(`[Chrome Form Fill] -> Resolved aria-labelledby "${ariaLabelledBy}" to text: "${questionText}"`);
+          }
+        }
+      }
+
+      // If still no text, try finding elements with meaningful content
+      if (!questionText) {
+        questionText = Array.from(questionDiv.querySelectorAll('*')).find(el =>
+          el.textContent &&
+          !el.textContent.includes('Required question') &&
+          !el.textContent.includes('Choose') &&
+          el.textContent.trim().length > 0 &&
+          el.textContent.trim().length < 100
+        )?.textContent;
+      }
+
+      // Last resort: use the whole div text
+      if (!questionText) {
+        questionText = questionDiv.textContent?.trim().split('\n')[0];
+      }
       
       if (questionText && questionText.length > 0 && questionText.length < 200) {
         const fieldInput = questionDiv.querySelector('input, textarea, select');
